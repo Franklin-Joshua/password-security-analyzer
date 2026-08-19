@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="Cybersecurity Security Operations Center (SOC) Password Analyzer & Security Evaluator. Local privacy-first password security analysis."
+    />
+    <title>SOC Console | Password Security Analyzer</title>
+    <link rel="stylesheet" href="css/styles.css" />
+  </head>
+  <body>
+
+    <!-- ── SOC CONSOLE HEADER ────────────────────────────────────────────── -->
+    <header class="soc-header">
+      <div class="soc-header-inner">
+        <div class="brand">
+          <span class="soc-icon" aria-hidden="true">🛡️</span>
+          <div>
+            <h1>SOC PASSWORD SECURITY ANALYZER</h1>
+            <p class="soc-subtitle">Security Operations Center — Defensive Password Audit Console</p>
+          </div>
+        </div>
+        <div class="soc-status-group">
+          <span class="soc-badge soc-badge-live">
+            <span class="pulse-dot" aria-hidden="true"></span>
+            LOCAL ANALYSIS ACTIVE
+          </span>
+          <span class="soc-badge soc-badge-privacy">
+            PLAINTEXT PASSWORD NEVER TRANSMITTED
+          </span>
+        </div>
+      </div>
+    </header>
+
+    <!-- ── MAIN DASHBOARD GRID ───────────────────────────────────────────── -->
+    <main id="app" class="soc-dashboard">
+
+      <!-- ── PANEL 1: INPUT & CONTEXT ────────────────────────────────────── -->
+      <section class="card soc-card grid-col-span-2" aria-labelledby="input-heading">
+        <h2 id="input-heading" class="soc-card-title">
+          <span class="icon">🔍</span> 01. Password Target & Context Input
+        </h2>
+
+        <div class="field-group">
+          <label for="password-input">Plaintext Password Target</label>
+          <div class="input-row">
+            <input
+              type="password"
+              id="password-input"
+              name="password-input"
+              autocomplete="new-password"
+              spellcheck="false"
+              placeholder="Enter password to evaluate..."
+              aria-describedby="password-notice"
+            />
+            <button
+              id="toggle-visibility"
+              type="button"
+              class="btn-toggle"
+              aria-pressed="false"
+              aria-controls="password-input"
+            >Show</button>
+          </div>
+          <p id="password-notice" class="field-notice">
+            🔒 Privacy Guarantee: Analysis executes 100% locally inside client JavaScript RAM.
+          </p>
+        </div>
+
+        <div class="field-group">
+          <label for="context-input">
+            Target Context / Username
+            <span class="optional-tag">(optional)</span>
+          </label>
+          <input
+            type="text"
+            id="context-input"
+            name="context-input"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder="Username or personal name (used for context-matching)"
+          />
+          <p class="field-notice">
+            Used locally to detect user-derived patterns. Never transmitted.
+          </p>
+        </div>
+      </section>
+
+      <!-- ── PANEL 2: SCORE & RATING ──────────────────────────────────────── -->
+      <section class="card soc-card" aria-labelledby="score-heading">
+        <h2 id="score-heading" class="soc-card-title">
+          <span class="icon">⚡</span> 02. Composite Security Score
+        </h2>
+
+        <div class="score-display" aria-live="polite" aria-atomic="true">
+          <div class="score-number">
+            <span id="score-value" aria-label="Score">0</span>
+            <span class="score-max">/100</span>
+          </div>
+          <div
+            class="score-bar-track"
+            role="progressbar"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            aria-valuenow="0"
+            aria-label="Password strength bar"
+          >
+            <div id="score-bar" class="score-bar rating-very-weak"></div>
+          </div>
+          <p
+            id="rating-label"
+            class="rating-label rating-very-weak"
+            aria-label="Strength rating"
+          >Very Weak</p>
+        </div>
+
+        <p id="score-disclaimer" class="disclaimer"></p>
+      </section>
+
+      <!-- ── PANEL 3: CRACK-TIME & ENTROPY ESTIMATE ───────────────────────── -->
+      <section class="card soc-card" aria-labelledby="cracktime-heading">
+        <h2 id="cracktime-heading" class="soc-card-title">
+          <span class="icon">⏱️</span> 03. Educational Crack-Time & Entropy
+        </h2>
+        
+        <div class="cracktime-box">
+          <div class="cracktime-label">Estimated Offline Guessing Time</div>
+          <div id="cracktime-value" class="cracktime-value">Instant (&lt; 1 second)</div>
+          <p id="cracktime-disclaimer" class="field-notice cracktime-sub">
+            Assuming an offline attack rate of 10 billion guesses/sec.
+          </p>
+        </div>
+
+        <dl class="stat-grid margin-top-sm">
+          <dt>Theoretical Entropy</dt>
+          <dd id="entropy-theoretical">0 bits</dd>
+
+          <dt>Penalty-Adjusted Entropy</dt>
+          <dd id="entropy-adjusted">0 bits</dd>
+
+          <dt>Effective Character Pool</dt>
+          <dd id="pool-size">0</dd>
+        </dl>
+      </section>
+
+      <!-- ── PANEL 4: COMPOSITION & CHARACTER CLASSES ─────────────────────── -->
+      <section class="card soc-card" aria-labelledby="composition-heading">
+        <h2 id="composition-heading" class="soc-card-title">
+          <span class="icon">📊</span> 04. Composition Analysis
+        </h2>
+        <dl class="stat-grid">
+          <dt>Password Length</dt>
+          <dd id="stat-length">0</dd>
+
+          <dt>Unique Characters</dt>
+          <dd id="stat-unique">0</dd>
+
+          <dt>Classes Used</dt>
+          <dd id="stat-classes">0</dd>
+        </dl>
+        <ul id="class-list" class="class-list" aria-label="Character class breakdown">
+          <!-- Populated by ui.js -->
+        </ul>
+      </section>
+
+      <!-- ── PANEL 5: DETECTED WEAKNESSES ─────────────────────────────────── -->
+      <section class="card soc-card" aria-labelledby="patterns-heading">
+        <h2 id="patterns-heading" class="soc-card-title">
+          <span class="icon">⚠️</span> 05. Structural Weaknesses Detected
+        </h2>
+        <ul
+          id="patterns-list"
+          class="findings-list"
+          aria-label="Detected weaknesses"
+          aria-live="polite"
+        >
+          <!-- Populated by ui.js -->
+        </ul>
+      </section>
+
+      <!-- ── PANEL 6: RECOMMENDATIONS ────────────────────────────────────── -->
+      <section class="card soc-card" aria-labelledby="recs-heading">
+        <h2 id="recs-heading" class="soc-card-title">
+          <span class="icon">💡</span> 06. Actionable Improvement Recommendations
+        </h2>
+        <ul
+          id="recommendations-list"
+          class="recs-list"
+          aria-label="Improvement recommendations"
+          aria-live="polite"
+        >
+          <!-- Populated by ui.js -->
+        </ul>
+      </section>
+
+      <!-- ── PANEL 7: F7 DATA BREACH LOOKUP (k-Anonymity) ────────────────── -->
+      <section class="card soc-card" aria-labelledby="breach-heading">
+        <h2 id="breach-heading" class="soc-card-title">
+          <span class="icon">🌐</span> 07. Data Breach Lookup (k-Anonymity)
+        </h2>
+        <div class="privacy-box">
+          <p class="privacy-text">
+            <strong>k-Anonymity Assurance:</strong> Only the first 5 characters of your SHA-1 hash (prefix) are sent. Plaintext password and full hash are <strong>never transmitted</strong>.
+          </p>
+        </div>
+        <div class="breach-actions">
+          <button id="check-breach-btn" type="button" class="btn-cyan">
+            Check Data Breaches
+          </button>
+          <span id="breach-status-badge" class="status-badge status-idle">Not Checked</span>
+        </div>
+        <div id="breach-result" class="breach-result-text" aria-live="polite">
+          Click "Check Data Breaches" to query Have I Been Pwned via k-anonymity.
+        </div>
+      </section>
+
+      <!-- ── PANEL 8: F10 CSPRNG PASSWORD GENERATOR ──────────────────────── -->
+      <section class="card soc-card" aria-labelledby="generator-heading">
+        <h2 id="generator-heading" class="soc-card-title">
+          <span class="icon">🎲</span> 08. CSPRNG Password Generator
+        </h2>
+        <p class="field-notice">
+          Uses <code>window.crypto.getRandomValues()</code> with unbiased rejection sampling.
+        </p>
+
+        <div class="field-group margin-top-sm">
+          <label for="gen-length-range">
+            Length: <span id="gen-length-val">16</span> characters
+          </label>
+          <input
+            type="range"
+            id="gen-length-range"
+            min="8"
+            max="64"
+            value="16"
+          />
+        </div>
+
+        <div class="checkbox-grid">
+          <label class="checkbox-label">
+            <input type="checkbox" id="gen-opt-lowercase" checked />
+            Lowercase (a-z)
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="gen-opt-uppercase" checked />
+            Uppercase (A-Z)
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="gen-opt-digits" checked />
+            Digits (0-9)
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="gen-opt-symbols" checked />
+            Symbols (!@#$)
+          </label>
+        </div>
+
+        <div class="field-group margin-top-md">
+          <button id="generate-btn" type="button" class="btn-cyan">
+            Generate Password
+          </button>
+        </div>
+
+        <div class="field-group margin-top-md">
+          <label for="generated-password-output">Generated Password</label>
+          <div class="input-row">
+            <input
+              type="password"
+              id="generated-password-output"
+              readonly
+              placeholder="Click 'Generate Password'..."
+              autocomplete="off"
+            />
+            <button
+              id="toggle-gen-visibility"
+              type="button"
+              class="btn-toggle"
+              aria-pressed="false"
+            >Show</button>
+          </div>
+        </div>
+
+        <div class="button-row">
+          <button id="copy-gen-btn" type="button" class="btn-secondary">
+            Copy to Clipboard
+          </button>
+          <button id="analyze-gen-btn" type="button" class="btn-secondary">
+            Analyze Generated Password
+          </button>
+        </div>
+        <p id="copy-status" class="copy-status-text" aria-live="polite"></p>
+      </section>
+
+      <!-- ── PANEL 9: F11 PASSPHRASE GENERATOR ───────────────────────────── -->
+      <section class="card soc-card" aria-labelledby="passphrase-heading">
+        <h2 id="passphrase-heading" class="soc-card-title">
+          <span class="icon">🔑</span> 09. CSPRNG Passphrase Generator
+        </h2>
+        <p class="field-notice">
+          Uses EFF Short Wordlist (Public Domain CC0) with Web Crypto CSPRNG word selection.
+        </p>
+
+        <div class="field-group margin-top-sm">
+          <label for="pass-words-range">
+            Word Count: <span id="pass-words-val">4</span> words
+          </label>
+          <input
+            type="range"
+            id="pass-words-range"
+            min="3"
+            max="10"
+            value="4"
+          />
+        </div>
+
+        <div class="field-group">
+          <label for="pass-separator-select">Word Separator</label>
+          <select id="pass-separator-select" class="soc-select">
+            <option value="-" selected>Hyphen (-)</option>
+            <option value=".">Dot (.)</option>
+            <option value="_">Underscore (_)</option>
+            <option value=" ">Space ( )</option>
+          </select>
+        </div>
+
+        <div class="checkbox-grid">
+          <label class="checkbox-label">
+            <input type="checkbox" id="pass-opt-capitalize" checked />
+            Capitalize Words
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="pass-opt-number" checked />
+            Include Number
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="pass-opt-symbol" />
+            Include Symbol
+          </label>
+        </div>
+
+        <div class="field-group margin-top-md">
+          <button id="generate-passphrase-btn" type="button" class="btn-cyan">
+            Generate Passphrase
+          </button>
+        </div>
+
+        <div class="field-group margin-top-md">
+          <label for="generated-passphrase-output">Generated Passphrase</label>
+          <div class="input-row">
+            <input
+              type="text"
+              id="generated-passphrase-output"
+              readonly
+              placeholder="Click 'Generate Passphrase'..."
+              autocomplete="off"
+            />
+          </div>
+        </div>
+
+        <div class="button-row">
+          <button id="copy-passphrase-btn" type="button" class="btn-secondary">
+            Copy Passphrase
+          </button>
+          <button id="analyze-passphrase-btn" type="button" class="btn-secondary">
+            Analyze Generated Passphrase
+          </button>
+        </div>
+        <p id="passphrase-copy-status" class="copy-status-text" aria-live="polite"></p>
+      </section>
+
+      <!-- ── PANEL 10: F13 REPORTS & EXPORTS ────────────────────────────── -->
+      <section class="card soc-card grid-col-span-2" aria-labelledby="report-heading">
+        <h2 id="report-heading" class="soc-card-title">
+          <span class="icon">📄</span> 10. Audit Report & Export Controls
+        </h2>
+        <div class="privacy-box">
+          <p class="privacy-text">
+            <strong>Zero Knowledge Assurance:</strong> Reports contain analysis scores, entropy metrics, and findings ONLY. Plaintext passwords and full hashes are <strong>strictly excluded</strong> from generated reports.
+          </p>
+        </div>
+        <div class="button-row">
+          <button id="download-json-btn" type="button" class="btn-cyan">
+            📥 Download JSON Audit Report
+          </button>
+          <button id="print-pdf-btn" type="button" class="btn-secondary">
+            🖨️ Print / Save as PDF Report
+          </button>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- ── PRINT-ONLY REPORT LAYOUT (Renders ONLY during @media print) ────── -->
+    <div id="print-report" class="print-only">
+      <div class="print-header">
+        <h1>PASSWORD SECURITY AUDIT REPORT</h1>
+        <p>Security Operations Center — Confidential Defensive Security Summary</p>
+        <p id="print-date">Generated: 2026-08-19</p>
+      </div>
+
+      <hr />
+
+      <div class="print-section">
+        <h2>Executive Summary</h2>
+        <p><strong>Overall Score:</strong> <span id="print-score">0</span> / 100</p>
+        <p><strong>Security Rating:</strong> <span id="print-rating">Very Weak</span></p>
+        <p><strong>Theoretical Entropy:</strong> <span id="print-entropy-theo">0 bits</span></p>
+        <p><strong>Penalty-Adjusted Entropy:</strong> <span id="print-entropy-adj">0 bits</span></p>
+        <p><strong>Estimated Crack Duration:</strong> <span id="print-cracktime">Instant</span></p>
+        <p><strong>Breach Status:</strong> <span id="print-breach">Not Checked</span></p>
+      </div>
+
+      <div class="print-section">
+        <h2>Detected Weaknesses</h2>
+        <ul id="print-patterns">
+          <!-- Populated by ui.js -->
+        </ul>
+      </div>
+
+      <div class="print-section">
+        <h2>Actionable Recommendations</h2>
+        <ul id="print-recs">
+          <!-- Populated by ui.js -->
+        </ul>
+      </div>
+
+      <div class="print-footer">
+        <p>Report Schema v1.0 &middot; Plaintext passwords are never stored or included in audit reports.</p>
+      </div>
+    </div>
+
+    <!-- ── SOC CONSOLE FOOTER ───────────────────────────────────────────── -->
+    <footer class="soc-footer">
+      <p>
+        SOC Console v0.4.0 &middot; Open Source &middot; $0 Cost &middot;
+        Zero Telemetry &middot; Local JavaScript Execution
+      </p>
+    </footer>
+
+    <script type="module" src="js/main.js"></script>
+  </body>
+</html>

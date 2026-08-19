@@ -1,0 +1,12 @@
+# backend/requirements.txt
+#
+# Phase 1: No external dependencies required.
+# The backend uses only the Python standard library (http.server, json, sys).
+#
+# Future phases may add:
+#   fastapi        — if routing complexity grows beyond http.server's capability
+#   uvicorn        — ASGI server for FastAPI (if FastAPI is adopted)
+#   httpx          — async HTTP client for proxying HIBP range requests
+#
+# Before adding any dependency, verify it satisfies the Free Tool / Dependency
+# Policy documented in docs/scope.md §8.3.

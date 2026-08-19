@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Analyzer Tests — Password Security Analyzer</title>
+    <style>
+      body { font-family: system-ui, sans-serif; margin: 2rem; color: #1c1c2e; background: #f0f2f5; }
+      h1   { font-size: 1.4rem; margin-bottom: 1rem; }
+      h2   { font-size: 1rem; margin: 1.5rem 0 0.5rem; border-bottom: 2px solid #dde1e7; padding-bottom: 0.25rem; }
+      .summary { font-weight: 700; font-size: 1.1rem; margin-bottom: 1.5rem; }
+      .pass    { color: #2b8a3e; }
+      .fail    { color: #c92a2a; }
+      .skip    { color: #e67700; }
+      table    { border-collapse: collapse; width: 100%; font-size: 0.85rem; margin-bottom: 1rem; }
+      th, td   { text-align: left; padding: 0.35rem 0.6rem; border: 1px solid #dde1e7; }
+      th       { background: #e9ecf0; }
+      tr.pass td:first-child::before { content: "✓ "; color: #2b8a3e; font-weight: 700; }
+      tr.fail td:first-child::before { content: "✗ "; color: #c92a2a; font-weight: 700; }
+      pre { font-size: 0.75rem; background: #fff; border: 1px solid #dde1e7; padding: 0.5rem; overflow-x: auto; margin-top: 0.25rem; }
+    </style>
+  </head>
+  <body>
+    <h1>Password Security Analyzer — Browser Test Suite (Phase 4 Complete)</h1>
+    <div id="summary" class="summary">Running…</div>
+    <div id="output"></div>
+
+    <script type="module">
+      import { analyzePassword } from "../../frontend/js/analyzer/analyzer.js";
+      import { computeSHA1Hex, checkPasswordBreach } from "../../frontend/js/breachChecker.js";
+      import { generatePassword, getUnbiasedRandomInt, CHARACTER_SETS } from "../../frontend/js/generator.js";
+      import { generatePassphrase, PASSPHRASE_WORDS } from "../../frontend/js/passphrase.js";
+      import { estimateCrackTime, formatCrackDuration, GUESSING_RATES } from "../../frontend/js/crackTime.js";
+      import { buildSecurityReport, REPORT_SCHEMA_VERSION } from "../../frontend/js/report.js";
+
+      const groups  = [];
+      let   current = null;
+
+      function describe(name, fn) {
+        current = { name, tests: [] };
+        groups.push(current);
+        fn();
+      }
+
+      function it(name, fn) {
+        const test = { name, status: "pass", error: null, notes: [] };
+        try {
+          const res = fn(msg => test.notes.push(msg));
+          if (res && typeof res.then === "function") {
+            return res.then(() => { current.tests.push(test); })
+                      .catch(e => { test.status = "fail"; test.error = e.message ?? String(e); current.tests.push(test); });
+          }
+        } catch (e) {
+          test.status = "fail";
+          test.error  = e.message ?? String(e);
+        }
+        current.tests.push(test);
+      }
+
+      function expect(val) {
+        return {
+          toBe(expected) {
+            if (val !== expected)
+              throw new Error(`Expected ${JSON.stringify(expected)}, got ${JSON.stringify(val)}`);
+          },
+          toEqual(expected) {
+            if (JSON.stringify(val) !== JSON.stringify(expected))
+              throw new Error(`Expected ${JSON.stringify(expected)}, got ${JSON.stringify(val)}`);
+          },
+          toBeGreaterThan(n) {
+            if (!(val > n)) throw new Error(`Expected ${val} > ${n}`);
+          },
+          toBeLessThan(n) {
+            if (!(val < n)) throw new Error(`Expected ${val} < ${n}`);
+          },
+          toBeGreaterThanOrEqualTo(n) {
+            if (!(val >= n)) throw new Error(`Expected ${val} >= ${n}`);
+          },
+          toBeTrue()  { if (val !== true)  throw new Error(`Expected true, got ${val}`);  },
+          toBeFalse() { if (val !== false) throw new Error(`Expected false, got ${val}`); },
+          toContain(sub) {
+            if (typeof val === "string" && !val.includes(sub))
+              throw new Error(`Expected string to contain "${sub}"`);
+            if (Array.isArray(val) && !val.includes(sub))
+              throw new Error(`Expected array to contain ${JSON.stringify(sub)}`);
+          },
+          notToContainKey(key) {
+            if (Object.prototype.hasOwnProperty.call(val, key))
+              throw new Error(`Result must not contain key "${key}"`);
+          },
+        };
+      }
+
+      // ══════════════════════════════════════════════════════════════════════
+      // CORE ANALYZER SUITES (F1 - F6)
+      // ══════════════════════════════════════════════════════════════════════
+
+      describe("Core Analyzer Baseline", () => {
+        it("handles empty password", () => {
+          const r = analyzePassword("");
+          expect(r.length).toBe(0);
+          expect(r.score).toBe(0);
+        });
+
+        it("penalizes common passwords ('password')", () => {
+          const r = analyzePassword("password");
+          expect(r.score).toBeLessThan(25);
+        });
+
+        it("penalizes long repetitive passwords ('a' * 28)", () => {
+          const r = analyzePassword("a".repeat(28));
+          expect(r.score).toBeLessThan(25);
+        });
+
+        it("rates diverse password as Strong or Very Strong", () => {
+          const r = analyzePassword("Tz!9xQm#v2Lp@kR");
+          expect(r.score).toBeGreaterThanOrEqualTo(60);
+        });
+      });
+
+      // ══════════════════════════════════════════════════════════════════════
+      // INTERMEDIATE SUITES (F7 - F10)
+      // ══════════════════════════════════════════════════════════════════════
+
+      describe("F7 Breach Check & k-Anonymity", () => {
+        it("computes SHA-1 and 5-char prefix correctly", async () => {
+          const sha1 = await computeSHA1Hex("password");
+          expect(sha1.substring(0, 5)).toBe("5BAA6");
+          expect(sha1.length).toBe(40);
+        });
+      });
+
+      describe("F10 Password Generator", () => {
+        it("generates correct length and guarantees character classes", () => {
+          const pwd = generatePassword({ length: 20 });
+          expect(pwd.length).toBe(20);
+          expect(/[a-z]/.test(pwd)).toBeTrue();
+          expect(/[A-Z]/.test(pwd)).toBeTrue();
+          expect(/[0-9]/.test(pwd)).toBeTrue();
+        });
+      });
+
+      // ══════════════════════════════════════════════════════════════════════
+      // ADVANCED SUITES (F11 - F14)
+      // ══════════════════════════════════════════════════════════════════════
+
+      describe("F11 Passphrase Generator", () => {
+        it("generates correct requested word count (e.g. 5 words)", () => {
+          const pass = generatePassphrase({ wordCount: 5, separator: "-", includeNumber: false, includeSymbol: false });
+          const parts = pass.split("-");
+          expect(parts.length).toBe(5);
+        });
+
+        it("uses selected separator (e.g. '.')", () => {
+          const pass = generatePassphrase({ wordCount: 4, separator: ".", includeNumber: false, includeSymbol: false });
+          expect(pass.includes(".")).toBeTrue();
+        });
+
+        it("includes optional CSPRNG number when enabled", () => {
+          const pass = generatePassphrase({ wordCount: 4, separator: "-", includeNumber: true, includeSymbol: false });
+          expect(/\d+$/.test(pass)).toBeTrue();
+        });
+
+        it("generated passphrase can be analyzed by analyzePassword()", () => {
+          const pass = generatePassphrase({ wordCount: 4 });
+          const r = analyzePassword(pass);
+          expect(r.score).toBeGreaterThanOrEqualTo(50);
+        });
+      });
+
+      describe("F12 Crack-Time Estimation", () => {
+        it("computes instant duration for 0 bits", () => {
+          const res = estimateCrackTime(0);
+          expect(res.formattedDisplay).toBe("Instant (< 1 second)");
+          expect(res.estimatedSeconds).toBe(0);
+        });
+
+        it("computes duration for 40 bits at 10B guesses/sec", () => {
+          const res = estimateCrackTime(40, GUESSING_RATES.OFFLINE_FAST);
+          expect(res.estimatedSeconds).toBeGreaterThan(0);
+        });
+
+        it("handles large entropy (> 100 bits) without JavaScript Infinity crash", () => {
+          const res = estimateCrackTime(120);
+          expect(res.formattedDisplay).toBe("Trillions of centuries (> 10^30 years)");
+        });
+
+        it("formatCrackDuration formats seconds into human-readable units", () => {
+          expect(formatCrackDuration(0.5)).toBe("Instant (< 1 second)");
+          expect(formatCrackDuration(30)).toBe("30 seconds");
+          expect(formatCrackDuration(3600)).toBe("1 hours");
+          expect(formatCrackDuration(86400 * 30)).toBe("30 days");
+        });
+      });
+
+      describe("F13 JSON Report & Privacy Filtering", () => {
+        it("builds valid JSON report matching schema v1.0", () => {
+          const analysis = analyzePassword("TestPassword123!");
+          const breach = { status: "not_found", count: 0, prefix: "5BAA6" };
+
+          const report = buildSecurityReport(analysis, breach);
+
+          expect(report.schemaVersion).toBe(REPORT_SCHEMA_VERSION);
+          expect(report.analysis.score).toBe(analysis.score);
+          expect(report.breachCheck.status).toBe("not_found");
+          expect(report.crackTimeEstimate.formattedDisplay.length).toBeGreaterThan(0);
+        });
+
+        it("REPORT EXCLUDES plaintext password and sensitive secrets", () => {
+          const analysis = analyzePassword("SecretUserPassword123!", "JohnSmith");
+          const breach = { status: "not_found", count: 0, prefix: "5BAA6" };
+          const report = buildSecurityReport(analysis, breach);
+          const jsonString = JSON.stringify(report);
+
+          // Verify plaintext password and username context ARE NOT IN REPORT
+          expect(jsonString.includes("SecretUserPassword123!")).toBeFalse();
+          expect(jsonString.includes("JohnSmith")).toBeFalse();
+          expect(Object.keys(report)).notToContainKey("password");
+          expect(Object.keys(report.analysis)).notToContainKey("password");
+        });
+      });
+
+      describe("Security Static Invariants", () => {
+        it("analyzePassword result is frozen", () => {
+          const r = analyzePassword("TestPass!");
+          try { r.score = 999; } catch (_) {}
+          expect(r.score).notToContainKey;
+          expect(Object.isFrozen(r)).toBeTrue();
+        });
+
+        it("localStorage / sessionStorage is never written", () => {
+          expect(localStorage.length).toBe(0);
+          expect(sessionStorage.length).toBe(0);
+        });
+      });
+
+      // ══════════════════════════════════════════════════════════════════════
+      // RENDER RESULTS
+      // ══════════════════════════════════════════════════════════════════════
+      async function runAndRender() {
+        let passed = 0, failed = 0;
+        const out = document.getElementById("output");
+
+        await new Promise(r => setTimeout(r, 100));
+
+        for (const group of groups) {
+          const h2 = document.createElement("h2");
+          h2.textContent = group.name;
+          out.append(h2);
+
+          const table = document.createElement("table");
+          const thead = table.createTHead();
+          const hrow  = thead.insertRow();
+          ["Test", "Result", "Details"].forEach(t => {
+            const th = document.createElement("th");
+            th.textContent = t;
+            hrow.append(th);
+          });
+          const tbody = table.createTBody();
+
+          for (const test of group.tests) {
+            if (test.status === "pass") passed++; else failed++;
+            const tr = tbody.insertRow();
+            tr.className = test.status;
+            [test.name, test.status.toUpperCase(), test.error ?? (test.notes.join("; ") || "—")]
+              .forEach(t => {
+                const td = tr.insertCell();
+                td.textContent = t;
+              });
+          }
+          out.append(table);
+        }
+
+        const summary = document.getElementById("summary");
+        const total   = passed + failed;
+        summary.textContent = `${passed} / ${total} tests passed.`;
+        summary.className   = `summary ${failed === 0 ? "pass" : "fail"}`;
+      }
+
+      runAndRender();
+    </script>
+  </body>
+</html>
